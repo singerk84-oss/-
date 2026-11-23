@@ -56,6 +56,7 @@
 - 코드 수정 후 두 곳 모두 `clasp push` 한다(.clasp.json의 scriptId만 바꿔서). 운영은 웹앱 배포 버전도 갱신.
 - 템플릿 사본을 받은 회사의 시트는 독립 프로젝트라 자동 갱신되지 않는다.
 - 테스트 베드 설치 안내: [INSTALL-testbed.md](INSTALL-testbed.md)
+- 인수인계서(이상철 차장): [HANDOVER.md](HANDOVER.md) — 이관 후 웹앱은 인수자 계정으로 재배포하고 웹앱URL 갱신
 
 ## 보류(설계만 확정)
 - 도착 자동 기록·완료 누락 알림: [DESIGN-auto-arrival.md](DESIGN-auto-arrival.md)
