@@ -39,6 +39,11 @@ function menuGeocode() {
     }
   }
   if (r.failed.length) msg += '\n\n실패(주소 확인 필요, 좌표를 비웠습니다):\n- ' + r.failed.join('\n- ');
+  if (r.guessed.length) {
+    msg += '\n\n주소 확인 필요 — 카카오에서 주소를 못 찾아 구글 추정 좌표를 넣었습니다(실제 위치와 다를 수 있음):\n- ' +
+      r.guessed.join('\n- ') +
+      '\n주소를 번지까지 정확히 고친 뒤 다시 실행하거나, 위도·경도를 직접 고치고 좌표출처를 \'수동\'으로 바꾸세요.';
+  }
   if (r.duplicates.length) {
     msg += '\n\n주소 확인 필요 — 서로 다른 주소가 같은 좌표입니다:\n- ' +
       r.duplicates.map(function (g) { return g.join(' = '); }).join('\n- ') +

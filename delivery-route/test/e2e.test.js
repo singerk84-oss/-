@@ -216,6 +216,37 @@ test('카카오 API가 거절하면(사용 설정 꺼짐) 기존 좌표를 지�
   assert.match(alerts.at(-1), /카카오맵에서 \[사용 설정\]/);
 });
 
+test('카카오가 못 찾은 주소는 구글 추정 좌표로 채우고 좌표확인에 표시', () => {
+  const { g, vctx, alerts } = setup();
+  g.store.KAKAO_REST_KEY = 'dummy';
+  const cust = g.ss.getSheetByName('거래처');
+  cust.appendRow(['있는곳', '실제 주소 1', '', '', 30]);
+  cust.appendRow(['없는곳', '지어낸 주소 999', '', '', 30]);
+  g.ctx.UrlFetchApp = { fetch: (url) => {
+    const q = decodeURIComponent(url.split('query=')[1]);
+    const docs = q === '실제 주소 1' ? [{ x: '126.72', y: '37.33' }] : [];
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ documents: docs }) };
+  } };
+  g.ctx.Maps = { newGeocoder: () => ({ setRegion() { return this; }, setLanguage() { return this; },
+    geocode: () => ({ status: 'OK', results: [{ geometry: { location: { lat: 37.40, lng: 126.80 } } }] }) }) };
+  vctx.menuGeocode();
+  const rows = table(vctx, '거래처');
+  assert.strictEqual(rows[0]['위도'], 37.33);
+  assert.strictEqual(rows[0]['좌표출처'], '카카오');
+  assert.strictEqual(rows[0]['좌표확인'], '');
+  assert.strictEqual(rows[1]['위도'], 37.40);
+  assert.strictEqual(rows[1]['좌표출처'], '구글추정');
+  assert.match(rows[1]['좌표확인'], /구글 추정 좌표/);
+  assert.match(alerts.at(-1), /구글 추정 좌표를 넣었습니다[\s\S]*없는곳/);
+
+  // 손으로 고치고 좌표출처를 '수동'으로 바꾸면 표시가 사라지고 덮어쓰지 않는다
+  cust.set(3, 3, 37.41); cust.set(3, 7, '수동');
+  vctx.geocodeAll();
+  const after = table(vctx, '거래처')[1];
+  assert.strictEqual(after['위도'], 37.41);
+  assert.strictEqual(after['좌표확인'], '');
+});
+
 test('운행 중 매입 추가용(onlyMissing)은 주소가 바뀌어도 기존 좌표를 건드리지 않는다', () => {
   const { g, vctx } = setup();
   g.ss.getSheetByName('거래처').appendRow(['가상사', '바뀐 주소', 37.1, 126.1, 30]);
