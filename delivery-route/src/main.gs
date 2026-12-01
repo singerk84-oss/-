@@ -30,6 +30,14 @@ function menuGeocode() {
   var r = geocodeAll();
   var msg = '좌표 변환 ' + r.done + '건 완료' +
     (getProp_('KAKAO_REST_KEY') ? '(카카오)' : '(구글 — 카카오 REST 키를 등록하면 더 정확합니다)');
+  if (r.apiError) {
+    msg += '\n\n주소 검색 API 오류로 변환을 멈췄습니다(기존 좌표는 그대로 둠):\n' + r.apiError.slice(0, 300);
+    if (/OPEN_MAP_AND_LOCAL/.test(r.apiError)) {
+      msg += '\n→ 카카오 디벨로퍼스 > 내 애플리케이션 > 해당 앱 > 제품 설정 > 카카오맵에서 [사용 설정]을 켠 뒤 다시 실행하세요.';
+    } else if (/401|403/.test(r.apiError)) {
+      msg += '\n→ 스크립트 속성 KAKAO_REST_KEY 값(REST API 키)을 확인하세요.';
+    }
+  }
   if (r.failed.length) msg += '\n\n실패(주소 확인 필요, 좌표를 비웠습니다):\n- ' + r.failed.join('\n- ');
   if (r.duplicates.length) {
     msg += '\n\n주소 확인 필요 — 서로 다른 주소가 같은 좌표입니다:\n- ' +

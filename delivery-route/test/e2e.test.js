@@ -199,6 +199,23 @@ test('주소가 바뀌면 다음 ② 실행 때 좌표를 다시 구하고, 같�
   assert.strictEqual(table(vctx, '거래처')[0]['위도'], '');
 });
 
+test('카카오 API가 거절하면(사용 설정 꺼짐) 기존 좌표를 지우지 않고 변환을 멈춘다', () => {
+  const { g, vctx, alerts } = setup();
+  g.store.KAKAO_REST_KEY = 'dummy';
+  g.ss.getSheetByName('거래처').appendRow(['가상사', '주소1', 37.1, 126.1, 30]);
+  g.ss.getSheetByName('거래처').appendRow(['나상사', '주소2', 37.2, 126.2, 30]);
+  let calls = 0;
+  g.ctx.UrlFetchApp = { fetch: () => { calls++; return { getResponseCode: () => 403,
+    getContentText: () => '{"errorType":"NotAuthorizedError","message":"App(x) disabled OPEN_MAP_AND_LOCAL service."}' }; } };
+  vctx.menuGeocode();
+  assert.strictEqual(calls, 1, '첫 실패에서 멈춤');
+  const rows = table(vctx, '거래처');
+  assert.strictEqual(rows[0]['위도'], 37.1);
+  assert.strictEqual(rows[1]['위도'], 37.2);
+  assert.strictEqual(vctx.readSettings_().companyLat, 36.5);
+  assert.match(alerts.at(-1), /카카오맵에서 \[사용 설정\]/);
+});
+
 test('운행 중 매입 추가용(onlyMissing)은 주소가 바뀌어도 기존 좌표를 건드리지 않는다', () => {
   const { g, vctx } = setup();
   g.ss.getSheetByName('거래처').appendRow(['가상사', '바뀐 주소', 37.1, 126.1, 30]);

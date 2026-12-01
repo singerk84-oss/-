@@ -69,13 +69,15 @@ function geocodeAddress(address) {
  * 회사와 거래처 좌표를 채우고, 서로 다른 주소가 같은 좌표로 잡힌 곳을 표시한다.
  * @param {{onlyMissing:boolean}=} opts onlyMissing: 위도·경도가 빈 곳만 변환(운행 중 매입 추가에서 사용 —
  *   운행 중에는 기존 거래처 좌표를 바꾸지 않는다)
- * @return {{done:number, failed:string[], duplicates:string[][]}}
+ * API 자체가 실패하면(키 오류·사용 설정 꺼짐·통신 장애) 기존 좌표는 그대로 두고 남은 변환을 멈춘다.
+ * @return {{done:number, failed:string[], duplicates:string[][], apiError:string}}
  *   duplicates: 같은 좌표 묶음(이름 목록, 회사는 '회사')
  */
 function geocodeAll(opts) {
   var onlyMissing = !!(opts && opts.onlyMissing);
   var done = 0;
   var failed = [];
+  var apiError = '';
   var needs = function (addr, geoAddr, lat, lng) {
     if (lat === null || lng === null) return true;
     return !onlyMissing && normAddress(addr) !== normAddress(geoAddr);
@@ -84,7 +86,9 @@ function geocodeAll(opts) {
   var s = readSettings_();
   if (s.companyAddress && needs(s.companyAddress, s.companyGeoAddress, s.companyLat, s.companyLng)) {
     var c = safeGeocode_(s.companyAddress);
-    if (c) {
+    if (c && c.error) {
+      apiError = c.error;
+    } else if (c) {
       writeSetting_('회사위도', c.lat);
       writeSetting_('회사경도', c.lng);
       writeSetting_('회사좌표주소', normAddress(s.companyAddress));
@@ -103,9 +107,12 @@ function geocodeAll(opts) {
   readTable_(SHEET.CUSTOMERS).forEach(function (row) {
     var addr = normAddress(row['주소']);
     if (!addr) return;
+    if (apiError) return;
     if (!needs(addr, row['좌표주소'], toNumber(row['위도'], null), toNumber(row['경도'], null))) return;
     var g = safeGeocode_(addr);
-    if (g) {
+    if (g && g.error) {
+      apiError = g.error;
+    } else if (g) {
       var patch = { '위도': g.lat, '경도': g.lng, '좌표주소': addr };
       if (row['체류시간(분)'] === '') patch['체류시간(분)'] = s.defaultStayMin;
       updateRow_(sh, row._row, patch);
@@ -117,7 +124,7 @@ function geocodeAll(opts) {
   });
 
   var duplicates = markSameCoords_();
-  return { done: done, failed: failed, duplicates: duplicates };
+  return { done: done, failed: failed, duplicates: duplicates, apiError: apiError };
 }
 
 /**
@@ -148,13 +155,14 @@ function markSameCoords_() {
   return groups;
 }
 
+/** 주소 1건 → {lat,lng} | null(검색 결과 없음) | {error:메시지}(API 실패) */
 function safeGeocode_(addr) {
   try {
     var g = geocodeAddress(addr);
     if (!g) logError_('주소검색', '결과 없음: ' + addr);
     return g;
   } catch (e) {
-    return null;
+    return { error: String(e && e.message ? e.message : e) };
   }
 }
 
