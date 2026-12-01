@@ -28,7 +28,15 @@ function menuCheckTemplate() {
 
 function menuGeocode() {
   var r = geocodeAll();
-  alert_('좌표 변환 ' + r.done + '건 완료' + (r.failed.length ? '\n실패(주소 확인 필요):\n- ' + r.failed.join('\n- ') : ''));
+  var msg = '좌표 변환 ' + r.done + '건 완료' +
+    (getProp_('KAKAO_REST_KEY') ? '(카카오)' : '(구글 — 카카오 REST 키를 등록하면 더 정확합니다)');
+  if (r.failed.length) msg += '\n\n실패(주소 확인 필요, 좌표를 비웠습니다):\n- ' + r.failed.join('\n- ');
+  if (r.duplicates.length) {
+    msg += '\n\n주소 확인 필요 — 서로 다른 주소가 같은 좌표입니다:\n- ' +
+      r.duplicates.map(function (g) { return g.join(' = '); }).join('\n- ') +
+      '\n주소를 번지까지 정확히 고친 뒤 다시 실행하거나, 거래처 탭 위도·경도를 직접 고치세요(지도에서 확인).';
+  }
+  alert_(msg);
 }
 
 function menuPlan() {
@@ -268,11 +276,12 @@ function menuSample() {
     ['예시-근거리B', -5, 5, 800, 2000]
   ];
   var cust = getSheet_(SHEET.CUSTOMERS);
+  ensureOptionalColumnsOf_(cust); // 좌표주소 칸(예시 좌표가 ② 실행 때 다시 변환되지 않도록)
   var today = getSheet_(SHEET.TODAY);
   var date = workDateKey_();
   sample.forEach(function (x) {
     appendRow_(cust, {
-      '거래처명': x[0], '주소': '(예시 좌표)',
+      '거래처명': x[0], '주소': '(예시 좌표)', '좌표주소': '(예시 좌표)',
       '위도': Math.round((s.companyLat + x[2] * kmLat) * 1e6) / 1e6,
       '경도': Math.round((s.companyLng + x[1] * kmLng) * 1e6) / 1e6,
       '체류시간(분)': 30

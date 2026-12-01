@@ -2,7 +2,9 @@
  * geocode.gs — 주소 → 좌표 변환(카카오 로컬 API)과 캐시
  *
  * 좌표는 거래처 시트 위도·경도 칸에 저장되므로 시트 자체가 영구 캐시다.
- * 위도·경도가 비어 있는 행만 API를 호출한다. 주소를 바꾸면 위도·경도를 지우고 다시 실행한다.
+ * 좌표를 구한 주소를 함께 기록해 두고(거래처 '좌표주소' 칸, 설정 '회사좌표주소'),
+ * 위도·경도가 비었거나 지금 주소가 기록과 다르면 다시 변환한다.
+ * 좌표를 손으로 고칠 때는 위도·경도만 고치면 된다(주소가 그대로면 덮어쓰지 않음).
  */
 
 var KAKAO_LOCAL_ADDRESS = 'https://dapi.kakao.com/v2/local/search/address.json';
@@ -63,39 +65,87 @@ function geocodeAddress(address) {
   return { lat: Number(doc.y), lng: Number(doc.x) };
 }
 
-/** 회사와 거래처 중 좌표가 비어 있는 곳을 채운다. 반환: 처리 결과 요약 */
-function geocodeAll() {
+/**
+ * 회사와 거래처 좌표를 채우고, 서로 다른 주소가 같은 좌표로 잡힌 곳을 표시한다.
+ * @param {{onlyMissing:boolean}=} opts onlyMissing: 위도·경도가 빈 곳만 변환(운행 중 매입 추가에서 사용 —
+ *   운행 중에는 기존 거래처 좌표를 바꾸지 않는다)
+ * @return {{done:number, failed:string[], duplicates:string[][]}}
+ *   duplicates: 같은 좌표 묶음(이름 목록, 회사는 '회사')
+ */
+function geocodeAll(opts) {
+  var onlyMissing = !!(opts && opts.onlyMissing);
   var done = 0;
   var failed = [];
+  var needs = function (addr, geoAddr, lat, lng) {
+    if (lat === null || lng === null) return true;
+    return !onlyMissing && normAddress(addr) !== normAddress(geoAddr);
+  };
 
   var s = readSettings_();
-  if (s.companyAddress && (s.companyLat === null || s.companyLng === null)) {
+  if (s.companyAddress && needs(s.companyAddress, s.companyGeoAddress, s.companyLat, s.companyLng)) {
     var c = safeGeocode_(s.companyAddress);
     if (c) {
       writeSetting_('회사위도', c.lat);
       writeSetting_('회사경도', c.lng);
+      writeSetting_('회사좌표주소', normAddress(s.companyAddress));
       done++;
     } else {
+      // 주소가 바뀌었는데 못 찾으면 예전 좌표를 지운다(다른 곳 좌표로 배차하지 않도록)
+      writeSetting_('회사위도', '');
+      writeSetting_('회사경도', '');
+      writeSetting_('회사좌표주소', '');
       failed.push('회사(' + s.companyAddress + ')');
     }
   }
 
   var sh = getSheet_(SHEET.CUSTOMERS);
+  ensureOptionalColumnsOf_(sh);
   readTable_(SHEET.CUSTOMERS).forEach(function (row) {
-    var addr = String(row['주소'] || '').trim();
+    var addr = normAddress(row['주소']);
     if (!addr) return;
-    if (row['위도'] !== '' && row['경도'] !== '') return;
+    if (!needs(addr, row['좌표주소'], toNumber(row['위도'], null), toNumber(row['경도'], null))) return;
     var g = safeGeocode_(addr);
     if (g) {
-      var patch = { '위도': g.lat, '경도': g.lng };
+      var patch = { '위도': g.lat, '경도': g.lng, '좌표주소': addr };
       if (row['체류시간(분)'] === '') patch['체류시간(분)'] = s.defaultStayMin;
       updateRow_(sh, row._row, patch);
       done++;
     } else {
+      updateRow_(sh, row._row, { '위도': '', '경도': '', '좌표주소': '' });
       failed.push(row['거래처명'] + '(' + addr + ')');
     }
   });
-  return { done: done, failed: failed };
+
+  var duplicates = markSameCoords_();
+  return { done: done, failed: failed, duplicates: duplicates };
+}
+
+/**
+ * 서로 다른 주소가 같은 좌표인 곳을 거래처 '좌표확인' 칸에 표시한다(해당 없으면 칸을 비움).
+ * @return {string[][]} 같은 좌표 묶음
+ */
+function markSameCoords_() {
+  var s = readSettings_();
+  var COMPANY = '회사';
+  var points = [{ name: COMPANY, address: s.companyAddress, lat: s.companyLat, lng: s.companyLng }];
+  var rows = readTable_(SHEET.CUSTOMERS);
+  rows.forEach(function (r) {
+    points.push({ name: String(r['거래처명']).trim(), address: r['주소'],
+      lat: toNumber(r['위도'], null), lng: toNumber(r['경도'], null) });
+  });
+  var groups = sameCoordGroups(points);
+  var note = {};
+  groups.forEach(function (g) {
+    g.forEach(function (name) {
+      note[name] = '주소 확인 필요: 같은 좌표 - ' + g.filter(function (n) { return n !== name; }).join(', ');
+    });
+  });
+  var sh = getSheet_(SHEET.CUSTOMERS);
+  rows.forEach(function (r) {
+    var v = note[String(r['거래처명']).trim()] || '';
+    if (String(r['좌표확인'] || '') !== v) updateRow_(sh, r._row, { '좌표확인': v });
+  });
+  return groups;
 }
 
 function safeGeocode_(addr) {

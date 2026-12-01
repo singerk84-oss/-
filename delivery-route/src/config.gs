@@ -46,6 +46,7 @@ var SETTING_KEYS = {
   '회사주소': 'companyAddress',
   '회사위도': 'companyLat',
   '회사경도': 'companyLng',
+  '회사좌표주소': 'companyGeoAddress',
   '운행시작': 'dayStart',
   '운행종료': 'dayEnd',
   '상차시간(분)': 'loadingMin',
@@ -75,6 +76,7 @@ var ESTIMATE_SPEED_KMH = 40;
 
 /** 시트 템플릿에 없어도 되는(없으면 자동으로 추가하는) 컬럼 */
 var OPTIONAL_HEADERS = {
+  '거래처': ['좌표주소', '좌표확인'],  // 좌표주소: 위도·경도를 구한 주소(주소가 바뀌면 재변환), 좌표확인: 같은 좌표 경고
   '차량': ['차량높이(cm)', '차량폭(cm)', '차량길이(cm)', '차량총중량(kg)', 'TMAP차종'],
   '오늘배송': ['구분', '우선'],   // 구분: 배송(기본)/매입, 우선: 체크
   '운행일지': ['구분']

@@ -52,7 +52,7 @@ function addPickupsLive(date) {
     if (!readTable_(SHEET.TRIPS, HEADERS.TRIPS).some(function (t) { return dateKey_(t['일자']) === date; })) {
       throw new Error('오늘 배차가 아직 없습니다. 운행 전이면 [③ 배차·경로 계산]으로 매입까지 함께 계산하세요.');
     }
-    geocodeAll(); // 새 매입처 좌표가 비어 있으면 채운다
+    geocodeAll({ onlyMissing: true }); // 새 매입처 좌표가 비어 있으면 채운다(운행 중에는 기존 좌표를 바꾸지 않음)
     var lines = [];
     var results = [];
     pending.forEach(function (row) {

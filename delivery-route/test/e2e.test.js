@@ -153,6 +153,65 @@ test('카카오 키가 없으면 구글 지오코더로 회사·거래처 좌표
   assert.strictEqual(c['체류시간(분)'], 30);
 });
 
+test('주소가 바뀌면 다음 ② 실행 때 좌표를 다시 구하고, 같은 좌표면 주소 확인 경고', () => {
+  const { g, vctx } = setup();
+  const sh = g.ss.getSheetByName('설정');
+  const cust = g.ss.getSheetByName('거래처');
+  // 좌표주소 기록이 없는 기존 좌표(이전 버전 데이터)
+  cust.appendRow(['가상사', '시흥시 공단2대로 70', 37.1, 126.1, 30]);
+  cust.appendRow(['나상사', '시흥시 공단2대로 256', 37.2, 126.2, 30]);
+  const coords = { '(시험) 회사': [37.38, 126.76], '시흥시 공단2대로 70': [37.33, 126.70],
+    '시흥시 공단2대로 256': [37.33, 126.70], '시흥시 마유로 146': [37.39, 126.77] };
+  let calls = 0;
+  g.ctx.Maps = { newGeocoder: () => ({ setRegion() { return this; }, setLanguage() { return this; },
+    geocode: (a) => { calls++; const c = coords[a];
+      return c ? { status: 'OK', results: [{ geometry: { location: { lat: c[0], lng: c[1] } } }] } : { status: 'ZERO_RESULTS', results: [] }; } }) };
+
+  // 1차: 기록이 없으니 모두 다시 변환, 가상사·나상사는 같은 좌표 → 경고
+  let r = vctx.geocodeAll();
+  assert.strictEqual(r.done, 3);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r.duplicates)), [['가상사', '나상사']]);
+  let rows = table(vctx, '거래처');
+  assert.strictEqual(rows[0]['좌표주소'], '시흥시 공단2대로 70');
+  assert.match(rows[0]['좌표확인'], /주소 확인 필요: 같은 좌표 - 나상사/);
+  assert.strictEqual(vctx.readSettings_().companyGeoAddress, '(시험) 회사');
+
+  // 2차: 주소 그대로면 API를 부르지 않는다. 손으로 고친 좌표도 유지되고 경고는 풀린다
+  calls = 0;
+  cust.set(3, 3, 37.3301); cust.set(3, 4, 126.7123);
+  r = vctx.geocodeAll();
+  assert.strictEqual(calls, 0);
+  assert.strictEqual(r.duplicates.length, 0);
+  rows = table(vctx, '거래처');
+  assert.strictEqual(rows[1]['위도'], 37.3301);
+  assert.strictEqual(rows[0]['좌표확인'], '');
+
+  // 3차: 회사주소를 바꾸면 예전 좌표가 남아 있어도 다시 변환
+  sh.set(2, 2, '시흥시 마유로 146');
+  r = vctx.geocodeAll();
+  assert.strictEqual(r.done, 1);
+  assert.strictEqual(vctx.readSettings_().companyLat, 37.39);
+
+  // 4차: 바뀐 주소를 못 찾으면 예전 좌표를 지우고 실패로 알린다
+  cust.set(2, 2, '없는 주소 1');
+  r = vctx.geocodeAll();
+  assert.strictEqual(r.failed.length, 1);
+  assert.strictEqual(table(vctx, '거래처')[0]['위도'], '');
+});
+
+test('운행 중 매입 추가용(onlyMissing)은 주소가 바뀌어도 기존 좌표를 건드리지 않는다', () => {
+  const { g, vctx } = setup();
+  g.ss.getSheetByName('거래처').appendRow(['가상사', '바뀐 주소', 37.1, 126.1, 30]);
+  g.ss.getSheetByName('거래처').appendRow(['새매입처', '새 주소', '', '', '']);
+  g.ctx.Maps = { newGeocoder: () => ({ setRegion() { return this; }, setLanguage() { return this; },
+    geocode: () => ({ status: 'OK', results: [{ geometry: { location: { lat: 37.5, lng: 126.5 } } }] }) }) };
+  const r = vctx.geocodeAll({ onlyMissing: true });
+  assert.strictEqual(r.done, 1);
+  const rows = table(vctx, '거래처');
+  assert.strictEqual(rows[0]['위도'], 37.1);
+  assert.strictEqual(rows[1]['위도'], 37.5);
+});
+
 test('설정 시트의 경로제공자·웹앱URL 값을 스크립트 속성 대신 쓴다', () => {
   const { g, vctx } = setup();
   delete g.store.ROUTE_PROVIDER;

@@ -64,3 +64,33 @@ function toBool(value) {
   var s = String(value).trim().toUpperCase();
   return s === 'TRUE' || s === 'Y' || s === 'O' || s === '1' || s === '예' || s === 'V';
 }
+
+/** 주소 비교용 정규화(앞뒤 공백 제거, 연속 공백 하나로) */
+function normAddress(addr) {
+  return String(addr === null || addr === undefined ? '' : addr).trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * 서로 다른 주소인데 같은 좌표(소수 5자리, 약 1m)로 잡힌 묶음을 찾는다.
+ * 같은 주소끼리 같은 좌표인 것은 정상으로 본다.
+ * @param {{name:string, address:string, lat:number, lng:number}[]} points
+ * @return {string[][]} 묶음별 이름 목록(입력 순서)
+ */
+function sameCoordGroups(points) {
+  var byKey = {};
+  var keys = [];
+  points.forEach(function (p) {
+    if (p.lat === null || p.lng === null || p.lat === undefined || p.lng === undefined) return;
+    var k = Number(p.lat).toFixed(5) + ',' + Number(p.lng).toFixed(5);
+    if (!byKey[k]) { byKey[k] = []; keys.push(k); }
+    byKey[k].push(p);
+  });
+  var groups = [];
+  keys.forEach(function (k) {
+    var g = byKey[k];
+    var addrs = {};
+    g.forEach(function (p) { addrs[normAddress(p.address)] = true; });
+    if (Object.keys(addrs).length > 1) groups.push(g.map(function (p) { return p.name; }));
+  });
+  return groups;
+}

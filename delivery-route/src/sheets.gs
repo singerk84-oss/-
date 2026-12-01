@@ -116,6 +116,7 @@ function readSettings_() {
     companyAddress: String(s.companyAddress || '').trim(),
     companyLat: toNumber(s.companyLat, null),
     companyLng: toNumber(s.companyLng, null),
+    companyGeoAddress: String(s.companyGeoAddress || '').trim(),
     dayStart: toMinutes(s.dayStart || DEFAULTS.dayStart),
     dayEnd: toMinutes(s.dayEnd || DEFAULTS.dayEnd),
     loadingMin: toNumber(s.loadingMin, DEFAULTS.loadingMin),
